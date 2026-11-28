@@ -9,6 +9,9 @@ import { GET_APP_HREF } from '@/lib/config';
 import { detectPlatform } from '@/lib/device';
 import { decodePayload, dueLabel, encodeBase64Url, formatMoney, type PayPayload, type PayPerson, upiLink } from '@/lib/pay';
 
+/** Backend address the browser opens the live stream to (CORS allows this site). Empty = polling only. */
+const LIVE_URL = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '').replace(/\/api\/v1$/, '');
+
 type Marks = Record<string, string>; // person index -> amount they said they paid
 
 /** What a friend sees when someone shares a split: find your name, pay by UPI, say you've paid. */
@@ -25,8 +28,8 @@ export default function PayClient({ code }: { code?: string }) {
   const [promptDone, setPromptDone] = useState(true);
 
   useEffect(() => {
-    // The app is Android-only, so iPhone visitors go straight to paying.
-    if (detectPlatform(navigator.userAgent) === 'ios') return;
+    // The app is Android-only, so iPhone and desktop visitors go straight to paying.
+    if (detectPlatform(navigator.userAgent) !== 'android') return;
     let seen = false;
     try {
       seen = sessionStorage.getItem('splitease-app-prompt') === '1';
@@ -59,14 +62,39 @@ export default function PayClient({ code }: { code?: string }) {
       return;
     }
     void load();
+    // Live updates: the backend pushes a new state the moment the payer confirms or rejects, or a friend
+    // says they paid. While the stream is connected, polling is only a slow safety net.
+    let live = false;
+    let source: EventSource | undefined;
+    if (LIVE_URL && typeof EventSource !== 'undefined') {
+      source = new EventSource(`${LIVE_URL}/api/v1/public/pay/${encodeURIComponent(code)}/events`);
+      source.onopen = () => (live = true);
+      source.onerror = () => (live = false); // EventSource reconnects by itself
+      source.addEventListener('payment', (event) => {
+        try {
+          setPayload(decodePayload(encodeBase64Url(JSON.parse((event as MessageEvent<string>).data))));
+        } catch {
+          // Ignore a malformed message; the next one or the safety poll fixes it.
+        }
+      });
+      source.addEventListener('gone', () => {
+        source?.close();
+        setPayload(null);
+      });
+    }
     // The payer confirms or rejects from the app, so keep checking while this page is open.
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void load();
+      if (document.visibilityState === 'visible' && !live) void load();
     }, 15000);
+    const slowTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 60000);
     const onFocus = () => void load();
     window.addEventListener('focus', onFocus);
     return () => {
+      source?.close();
       window.clearInterval(timer);
+      window.clearInterval(slowTimer);
       window.removeEventListener('focus', onFocus);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

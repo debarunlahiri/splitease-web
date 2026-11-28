@@ -1794,4 +1794,10 @@ select:disabled {
   .sheet-head {
     border-radius: 28px 28px 0 0;
   }
+  .sheet-actions {
+    border-radius: 0 0 28px 28px;
+  }
+  .sheet-grabber {
+    display: none;
+  }
 }

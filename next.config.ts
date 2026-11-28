@@ -1,6 +1,14 @@
 import type { NextConfig } from 'next';
 
 const dev = process.env.NODE_ENV !== 'production';
+// The browser opens a live (Server-Sent Events) connection to the backend for payment updates.
+const liveOrigin = (() => {
+  try {
+    return process.env.NEXT_PUBLIC_API_URL ? new URL(process.env.NEXT_PUBLIC_API_URL).origin : '';
+  } catch {
+    return '';
+  }
+})();
 
 // Next.js adds inline scripts, so scripts need 'unsafe-inline' (and 'unsafe-eval' in dev only).
 // Everything else is locked to this site: no framing, no plugins, forms and requests only to self.
@@ -10,7 +18,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self'${dev ? ' ws: wss:' : ''}`,
+  `connect-src 'self'${liveOrigin ? ` ${liveOrigin}` : ''}${dev ? ' ws: wss:' : ''}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
