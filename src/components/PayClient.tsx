@@ -84,7 +84,7 @@ export default function PayClient({ code }: { code?: string }) {
     setMine(wanted);
     const person = payload.t[wanted];
     const state = payload.claims ? (person.s ?? 'UNPAID') : 'UNPAID';
-    if (payload.c === 'INR' && payload.u && (state === 'UNPAID' || state === 'NOT_RECEIVED')) setOpen([wanted]);
+    if ((state === 'UNPAID' || state === 'NOT_RECEIVED')) setOpen([wanted]);
     window.setTimeout(() => document.getElementById(`pay-person-${wanted}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
   }, [payload]);
 
@@ -206,7 +206,7 @@ export default function PayClient({ code }: { code?: string }) {
       )}
 
       <div className="pay-titlebar">
-        <h2 className="pay-title">{upi ? 'Tap your name to pay' : 'Who owes what'}</h2>
+        <h2 className="pay-title">{upi ? 'Tap your name to pay' : "Tap your name once you've paid"}</h2>
       </div>
       <ul className="pay-people">
         {payload.t.map((person, index) => {
@@ -245,7 +245,7 @@ export default function PayClient({ code }: { code?: string }) {
                 </small>
               </span>
               <span className="pay-amount">{formatMoney(paid ? person.a : owedNow(index), payload.c)}</span>
-              {upi && canPay && <Icon name="arrow" size={16} />}
+              {canPay && <Icon name="arrow" size={16} />}
             </>
           );
           return (
@@ -254,7 +254,7 @@ export default function PayClient({ code }: { code?: string }) {
               id={`pay-person-${index}`}
               className={`${paid ? 'is-paid' : ''} ${rejected ? 'is-rejected' : ''} ${mine === index ? 'is-mine' : ''}`}
             >
-              {upi && canPay ? (
+              {canPay ? (
                 <button type="button" className="pay-main" onClick={() => setOpen([index])}>
                   {content}
                 </button>
@@ -277,7 +277,7 @@ export default function PayClient({ code }: { code?: string }) {
 
       {!promptDone && <AppPromptSheet onContinue={continueOnWeb} />}
 
-      {promptDone && upi && open !== null && (
+      {promptDone && open !== null && (
         <PaySheet
           payload={payload}
           upi={upi}
@@ -367,7 +367,8 @@ function PaySheet({
   onPaid,
 }: {
   payload: PayPayload;
-  upi: string;
+  /** The payer's UPI ID; missing when they have not added one, so the sheet offers no UPI payment. */
+  upi?: string;
   who: string[];
   /** The splits this payment covers (whole-group links). */
   lines: { who: string; d: string; a: string; t?: string }[];
@@ -383,9 +384,13 @@ function PaySheet({
   const [copied, setCopied] = useState('');
   const [other, setOther] = useState(false);
   const [custom, setCustom] = useState('');
-  const link = useMemo(() => upiLink(payload, person.a), [payload, person.a]);
+  const link = useMemo(() => (upi ? upiLink(payload, person.a) : ''), [payload, person.a, upi]);
+  // upi:// links only open an app on a phone; on a computer the QR code is the way to pay.
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => setDesktop(detectPlatform(navigator.userAgent) === 'desktop'), []);
 
   useEffect(() => {
+    if (!link) return setQr('');
     QRCode.toDataURL(link, { margin: 1, width: 440 }).then(setQr).catch(() => setQr(''));
   }, [link]);
 
@@ -460,18 +465,29 @@ function PaySheet({
               </ul>
             </div>
           )}
-          <a className="btn btn-primary sheet-open" href={link}>
-            Open UPI app
-          </a>
-          <p className="sheet-hint">Opens GPay, PhonePe, Paytm or any UPI app with everything filled in.</p>
+          {upi ? (
+            <>
+          {desktop ? (
+            <p className="sheet-hint sheet-desktop-steps">
+              Open GPay, PhonePe, Paytm or any UPI app on your phone, tap <strong>Scan</strong> and scan this code. The amount
+              is filled in for you.
+            </p>
+          ) : (
+            <>
+              <a className="btn btn-primary sheet-open" href={link}>
+                Open UPI app
+              </a>
+              <p className="sheet-hint">Opens GPay, PhonePe, Paytm or any UPI app with everything filled in.</p>
 
-          <div className="sheet-divider">
-            <span>or scan on another phone</span>
-          </div>
-          <div className="sheet-qr">
+              <div className="sheet-divider">
+                <span>or scan on another phone</span>
+              </div>
+            </>
+          )}
+          <div className={`sheet-qr${desktop ? ' sheet-qr-large' : ''}`}>
             {qr ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={qr} width={208} height={208} alt={`UPI QR code to pay ${formatMoney(person.a, payload.c)}`} />
+              <img src={qr} width={desktop ? 280 : 208} height={desktop ? 280 : 208} alt={`UPI QR code to pay ${formatMoney(person.a, payload.c)}`} />
             ) : (
               <div className="sheet-qr-empty" />
             )}
@@ -508,6 +524,13 @@ function PaySheet({
               )}
             </button>
           </div>
+            </>
+          ) : (
+            <p className="sheet-hint">
+              {payload.n} hasn&apos;t added a UPI ID, so pay them directly (cash, bank transfer or any other way), then tap
+              &quot;I&apos;ve paid&quot; below.
+            </p>
+          )}
           <p className="sheet-note">
             {payload.claims
               ? `${payload.n} is told you paid, and confirms it once the money reaches them.`

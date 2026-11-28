@@ -1771,3 +1771,27 @@ select:disabled {
   color: var(--muted);
   text-decoration: underline;
 }
+
+/* Desktop: the pay sheet is a centred dialog and the QR code is the main way to pay. */
+.sheet-desktop-steps {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.sheet-qr-large {
+  padding: 18px;
+}
+@media (min-width: 760px) and (hover: hover) {
+  .sheet-backdrop {
+    align-items: center;
+  }
+  .sheet {
+    width: min(100%, 460px);
+    max-height: 90dvh;
+    border-radius: 28px;
+    box-shadow: 0 24px 80px rgb(10 25 20 / 35%);
+  }
+  .sheet-head {
+    border-radius: 28px 28px 0 0;
+  }
+}
